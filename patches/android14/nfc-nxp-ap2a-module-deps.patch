@@ -1,0 +1,34 @@
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -6,19 +6,24 @@ package {
+ // NXP Configuration
+ android_app {
+     name: "Nfc",
++    defaults: ["NfcNciDefaults"],
++    certificate: "platform",
++    sdk_version: "core_platform",
+     srcs: [
+         "src/**/*.java",
++        "shim_src/non_apex/**/*.java",
+         "nxp/**/*.java",
++        ":framework-nfc-javastream-protos",
+         ":statslog-Nfc-java-gen",
+     ],
+-    platform_apis: true,
+-    certificate: "platform",
+-    jni_libs: ["libnfc_nci_jni"],
+-    static_libs: [
+-        "androidx.legacy_legacy-support-v4",
+-        "com.google.android.material_material",
++    libs: [
++        // Keep framework-nfc ahead of framework so its hidden APIs win over stubs.
++        "framework-nfc.impl",
++        "framework",
++        "framework-res",
+     ],
++    jni_libs: ["libnfc_jni"],
+     optimize: {
+         enabled: false,
+     },
+ }

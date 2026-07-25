@@ -1,0 +1,37 @@
+diff --git a/legacy/qcwcn/wifi_hal/Android.bp b/legacy/qcwcn/wifi_hal/Android.bp
+--- a/legacy/qcwcn/wifi_hal/Android.bp
++++ b/legacy/qcwcn/wifi_hal/Android.bp
+@@ -50,6 +50,9 @@ soong_config_module_type {
+     name: "wifi_hal_cc_defaults",
+     module_type: "cc_defaults",
+     config_namespace: "wifi",
++    bool_variables: [
++        "disable_link_layer_stats",
++    ],
+     value_variables: [
+         "driver_state_ctrl_param", // WIFI_DRIVER_STATE_CTRL_PARAM
+         "driver_state_on", // WIFI_DRIVER_STATE_ON
+@@ -63,6 +66,9 @@ soong_config_module_type {
+ wifi_hal_cc_defaults {
+     name: "libwifi-hal-qcom-defaults",
+     soong_config_variables: {
++        disable_link_layer_stats: {
++            cflags: ["-DWIFI_DISABLE_LINK_LAYER_STATS"],
++        },
+         driver_state_ctrl_param: {
+             cflags: ["-DWIFI_DRIVER_STATE_CTRL_PARAM=%s"],
+         },
+diff --git a/legacy/qcwcn/wifi_hal/wifi_hal.cpp b/legacy/qcwcn/wifi_hal/wifi_hal.cpp
+--- a/legacy/qcwcn/wifi_hal/wifi_hal.cpp
++++ b/legacy/qcwcn/wifi_hal/wifi_hal.cpp
+@@ -2418,6 +2418,10 @@ wifi_error wifi_get_supported_feature_set(wifi_interface_handle iface,
+         info->supported_feature_set = *set;
+         ALOGV("Supported feature set acquired : 0x%" PRIx64, *set);
+     }
++#ifdef WIFI_DISABLE_LINK_LAYER_STATS
++    *set &= ~WIFI_FEATURE_LINK_LAYER_STATS;
++    info->supported_feature_set = *set;
++#endif
+     return WIFI_SUCCESS;
+ }
+ 

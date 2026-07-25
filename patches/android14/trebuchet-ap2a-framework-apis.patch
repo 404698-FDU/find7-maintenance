@@ -1,0 +1,115 @@
+diff --git a/quickstep/src/com/android/quickstep/OverviewCommandHelper.java b/quickstep/src/com/android/quickstep/OverviewCommandHelper.java
+--- a/quickstep/src/com/android/quickstep/OverviewCommandHelper.java
++++ b/quickstep/src/com/android/quickstep/OverviewCommandHelper.java
+@@ -26,6 +26,5 @@ import android.graphics.PointF;
+ import android.os.SystemClock;
+ import android.os.Trace;
+-import android.view.KeyEvent;
+ import android.view.View;
+ 
+ import androidx.annotation.BinderThread;
+@@ -71,7 +70,6 @@ public class OverviewCommandHelper {
+     private final TouchInteractionService mService;
+     private final OverviewComponentObserver mOverviewComponentObserver;
+     private final TaskAnimationManager mTaskAnimationManager;
+-    private final SystemUiProxy mSystemUiProxy;
+     private final ArrayList<CommandInfo> mPendingCommands = new ArrayList<>();
+ 
+     /**
+@@ -93,12 +91,10 @@ public class OverviewCommandHelper {
+ 
+     public OverviewCommandHelper(TouchInteractionService service,
+             OverviewComponentObserver observer,
+-            TaskAnimationManager taskAnimationManager,
+-            SystemUiProxy systemUiProxy) {
++            TaskAnimationManager taskAnimationManager) {
+         mService = service;
+         mOverviewComponentObserver = observer;
+         mTaskAnimationManager = taskAnimationManager;
+-        mSystemUiProxy = systemUiProxy;
+     }
+ 
+     /**
+@@ -234,7 +230,7 @@ public class OverviewCommandHelper {
+                 case TYPE_HOME:
+                     ActiveGestureLog.INSTANCE.addLog(
+                             "OverviewCommandHelper.executeCommand(TYPE_HOME)");
+-                    mSystemUiProxy.onKeyEvent(KeyEvent.KEYCODE_HOME);
++                    mService.startActivity(mOverviewComponentObserver.getHomeIntent());
+                     return true;
+                 case TYPE_SHOW:
+                     // When Recents is not currently visible, the command's type is TYPE_SHOW
+diff --git a/quickstep/src/com/android/quickstep/QuickstepProcessInitializer.java b/quickstep/src/com/android/quickstep/QuickstepProcessInitializer.java
+--- a/quickstep/src/com/android/quickstep/QuickstepProcessInitializer.java
++++ b/quickstep/src/com/android/quickstep/QuickstepProcessInitializer.java
+@@ -21,16 +21,12 @@ import android.os.Looper;
+ import android.os.Trace;
+ import android.os.UserManager;
+ import android.util.Log;
+-import android.graphics.ImageDecoder;
+ import android.view.ThreadedRenderer;
+ 
+ import com.android.launcher3.BuildConfig;
+ import com.android.launcher3.MainProcessInitializer;
+-import com.android.launcher3.R;
+ import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
+ 
+-import java.util.Set;
+-
+ @SuppressWarnings("unused")
+ public class QuickstepProcessInitializer extends MainProcessInitializer {
+ 
+@@ -72,19 +68,6 @@ public class QuickstepProcessInitializer extends MainProcessInitializer {
+             BinderTracker.startTracking(call ->  Log.e("BinderCall",
+                     call.descriptor + " called on mainthread under " + call.activeTrace));
+         }
+-
+-        setupImageDecoder(context);
+-    }
+-
+-    private void setupImageDecoder(Context context) {
+-        // Limit the max memory usage.
+-        int maxMemoryMb = context.getResources().getInteger(R.integer.max_launcher_memory_mb);
+-        long maxMemoryBytes = maxMemoryMb * 1024L * 1024L;
+-        // Get the allowed mime types from the resources.
+-        Set<String> allowedMimeTypes = Set.of(context.getResources().getStringArray(
+-                R.array.allowed_image_mime_types));
+-        ImageDecoder.setDefaultProcessListener(
+-                new LauncherProcessImageListener(maxMemoryBytes, allowedMimeTypes));
+     }
+ 
+ }
+diff --git a/quickstep/src/com/android/quickstep/SystemUiProxy.java b/quickstep/src/com/android/quickstep/SystemUiProxy.java
+--- a/quickstep/src/com/android/quickstep/SystemUiProxy.java
++++ b/quickstep/src/com/android/quickstep/SystemUiProxy.java
+@@ -210,17 +210,6 @@ public class SystemUiProxy implements ISystemUiProxy, NavHandle {
+         }
+     }
+ 
+-    @Override
+-    public void onKeyEvent(int keycode) {
+-        if (mSystemUiProxy != null) {
+-            try {
+-                mSystemUiProxy.onKeyEvent(keycode);
+-            } catch (RemoteException e) {
+-                Log.w(TAG, "Failed call onKeyEvent", e);
+-            }
+-        }
+-    }
+-
+     @Override
+     public void onImeSwitcherPressed() {
+         if (mSystemUiProxy != null) {
+diff --git a/quickstep/src/com/android/quickstep/TouchInteractionService.java b/quickstep/src/com/android/quickstep/TouchInteractionService.java
+--- a/quickstep/src/com/android/quickstep/TouchInteractionService.java
++++ b/quickstep/src/com/android/quickstep/TouchInteractionService.java
+@@ -550,8 +550,7 @@ public class TouchInteractionService extends Service {
+         mTaskAnimationManager = new TaskAnimationManager(this);
+         mOverviewComponentObserver = new OverviewComponentObserver(this, mDeviceState);
+         mOverviewCommandHelper = new OverviewCommandHelper(this,
+-                mOverviewComponentObserver, mTaskAnimationManager,
+-                SystemUiProxy.INSTANCE.get(this));
++                mOverviewComponentObserver, mTaskAnimationManager);
+         mResetGestureInputConsumer = new ResetGestureInputConsumer(
+                 mTaskAnimationManager, mTaskbarManager::getCurrentActivityContext);
+         mInputConsumer.registerInputConsumer();

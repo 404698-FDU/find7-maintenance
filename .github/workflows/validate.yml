@@ -1,0 +1,24 @@
+name: Validate maintenance files
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate shell syntax
+        run: bash -n scripts/*.sh
+      - name: Validate manifests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-utils
+          xmllint --noout manifests/*/local_manifests/*.xml
+      - name: Verify patch inventory
+        run: |
+          while IFS=$'\t' read -r project patch; do
+            [[ -z "$project" || "$project" == \#* ]] && continue
+            test -s "patches/android14/$patch"
+          done < patches/android14/series.tsv

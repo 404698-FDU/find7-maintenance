@@ -1,0 +1,112 @@
+diff --git a/nxp/src/com/android/nfc/dhimpl/NativeNfcManager.java b/nxp/src/com/android/nfc/dhimpl/NativeNfcManager.java
+index 81b511e..b0cd82e 100755
+--- a/nxp/src/com/android/nfc/dhimpl/NativeNfcManager.java
++++ b/nxp/src/com/android/nfc/dhimpl/NativeNfcManager.java
+@@ -18,6 +18,7 @@ package com.android.nfc.dhimpl;
+ 
+ import com.android.nfc.DeviceHost;
+ import com.android.nfc.LlcpException;
++import com.android.nfc.NfcVendorNciResponse;
+ 
+ import android.annotation.SdkConstant;
+ import android.annotation.SdkConstant.SdkConstantType;
+@@ -37,6 +38,7 @@ import java.io.FileDescriptor;
+  */
+ public class NativeNfcManager implements DeviceHost {
+     private static final String TAG = "NativeNfcManager";
++    private static final byte NCI_STATUS_FAILED = 0x03;
+ 
+     private static final String NFC_CONTROLLER_FIRMWARE_FILE_NAME = "/vendor/firmware/libpn544_fw.so";
+ 
+@@ -206,9 +208,16 @@ public class NativeNfcManager implements DeviceHost {
+         return 0;
+     }
+ 
+-    @Override
+     public native void doSetScreenState(int screen_state_mask);
+ 
++    @Override
++    public void doSetScreenState(int screenStateMask, boolean alwaysPoll) {
++        if (alwaysPoll) {
++            Log.w(TAG, "Always-poll screen state is not supported on PN544");
++        }
++        doSetScreenState(screenStateMask);
++    }
++
+     @Override
+     public native int getNciVersion();
+ 
+@@ -366,6 +375,22 @@ public class NativeNfcManager implements DeviceHost {
+         return mContext.getFilesDir().getAbsolutePath();
+     }
+ 
++    @Override
++    public boolean isObserveModeSupported() {
++        return false;
++    }
++
++    @Override
++    public boolean setObserveMode(boolean enable) {
++        Log.w(TAG, "Observe mode is not supported on PN544");
++        return false;
++    }
++
++    @Override
++    public boolean isObserveModeEnabled() {
++        return false;
++    }
++
+     private native void doStartStopPolling(boolean start);
+     @Override
+     public void startStopPolling(boolean start) {
+@@ -384,6 +409,49 @@ public class NativeNfcManager implements DeviceHost {
+     @Override
+     public native int getMaxRoutingTableSize();
+ 
++    @Override
++    public boolean setPowerSavingMode(boolean enable) {
++        Log.w(TAG, "NCI power saving mode is not supported on PN544");
++        return false;
++    }
++
++    @Override
++    public boolean isMultiTag() {
++        return false;
++    }
++
++    @Override
++    public void setIsoDepProtocolRoute(int route) {
++        Log.w(TAG, "Dedicated ISO-DEP routing is not supported on PN544");
++    }
++
++    @Override
++    public void setTechnologyABRoute(int route) {
++        Log.w(TAG, "Dedicated technology A/B routing is not supported on PN544");
++    }
++
++    @Override
++    public void clearRoutingEntry(int clearFlags) {
++        Log.w(TAG, "Selective routing-table clearing is not supported on PN544");
++    }
++
++    @Override
++    public void setDiscoveryTech(int pollTech, int listenTech) {
++        Log.w(TAG, "Dedicated discovery technology is not supported on PN544");
++    }
++
++    @Override
++    public void resetDiscoveryTech() {
++        Log.w(TAG, "Dedicated discovery technology is not supported on PN544");
++    }
++
++    @Override
++    public NfcVendorNciResponse sendRawVendorCmd(
++            int mt, int gid, int oid, byte[] payload) {
++        Log.w(TAG, "Raw NCI vendor commands are not supported on PN544");
++        return new NfcVendorNciResponse(NCI_STATUS_FAILED, gid, oid, new byte[0]);
++    }
++
+     private native void doSetP2pInitiatorModes(int modes);
+     @Override
+     public void setP2pInitiatorModes(int modes) {
+

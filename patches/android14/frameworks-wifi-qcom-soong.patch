@@ -1,0 +1,62 @@
+diff --git a/libwifi_hal/Android.bp b/libwifi_hal/Android.bp
+index cc8157b..db98ead 100644
+--- a/libwifi_hal/Android.bp
++++ b/libwifi_hal/Android.bp
+@@ -159,7 +159,7 @@ wifi_cc_defaults {
+                 whole_static_libs: ["libwifi-hal-syna"],
+             },
+             qcwcn: {
+-                whole_static_libs: ["libwifi-hal-qcom"],
++                defaults: ["libwifi-hal-qcom"],
+             },
+             mrvl: {
+                 // this is commented because none of the nexus devices
+@@ -197,9 +197,6 @@ wifi_cc_defaults {
+                 shared_libs: ["libcrypto"],
+                 defaults: ["google_wifi_config_lib_defaults"],
+             },
+-            qcwcn: {
+-                shared_libs: ["libcld80211", "libcrypto"],
+-            },
+         },
+     },
+ }
+@@ -327,38 +324,6 @@ wifi_makefile_goal {
+     },
+ }
+ 
+-// libwifi-hal-qcom
+-
+-wifi_cc_prebuilt_library_static {
+-    name: "libwifi-hal-qcom",
+-    proprietary: true,
+-    srcs: [":make-libwifi-hal-qcom"],
+-    compile_multilib: "first",
+-    installable: false,
+-    licenses: ["libwifi_hal_apache20_license", "libwifi_hal_bsd_license"],
+-    enabled: false,
+-    soong_config_variables: {
+-        board_wlan_device: {
+-            qcwcn: {
+-                enabled: true,
+-            },
+-        },
+-    },
+-}
+-
+-wifi_makefile_goal {
+-    name: "make-libwifi-hal-qcom",
+-    product_out_path: "obj/STATIC_LIBRARIES/libwifi-hal-qcom_intermediates/libwifi-hal-qcom.a",
+-    enabled: false,
+-    soong_config_variables: {
+-        board_wlan_device: {
+-            qcwcn: {
+-                enabled: true,
+-            },
+-        },
+-    },
+-}
+-
+ // libcld80211
+ 
+ wifi_cc_prebuilt_library_shared {

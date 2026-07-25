@@ -1,0 +1,12 @@
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -7290,4 +7290,8 @@
+ 
+     <!-- The key containing the branching boolean for legacy Search. -->
+     <string name="config_defaultContextualSearchLegacyEnabled" translatable="false" />
++
++    <!-- Packages that require biometric authentication before Settings can modify them. -->
++    <string-array name="config_biometric_protected_package_names"
++        translatable="false" />
+ </resources>

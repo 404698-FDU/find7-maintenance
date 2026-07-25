@@ -1,0 +1,20 @@
+diff --git a/tools/releasetools/common.py b/tools/releasetools/common.py
+index 8ae388635..516292a58 100644
+--- a/tools/releasetools/common.py
++++ b/tools/releasetools/common.py
+@@ -1658,12 +1658,12 @@ def _MakeRamdisk(sourcedir, fs_config_file=None,
+ 
+   cmd = ["mkbootfs"]
+ 
+-  if fs_config_file and os.access(fs_config_file, os.F_OK):
+-    cmd.extend(["-f", fs_config_file])
+-
+   if dev_node_file and os.access(dev_node_file, os.F_OK):
+     cmd.extend(["-n", dev_node_file])
+ 
++  if fs_config_file and os.access(fs_config_file, os.F_OK):
++    cmd.extend(["-f", fs_config_file])
++
+   cmd.append(os.path.join(sourcedir, "RAMDISK"))
+ 
+   p1 = Run(cmd, stdout=subprocess.PIPE)

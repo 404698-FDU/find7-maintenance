@@ -1,0 +1,13 @@
+diff --git a/src/com/android/settings/password/BiometricFragment.java b/src/com/android/settings/password/BiometricFragment.java
+--- a/src/com/android/settings/password/BiometricFragment.java
++++ b/src/com/android/settings/password/BiometricFragment.java
+@@ -141,8 +141,7 @@ public class BiometricFragment extends Fragment {
+                 .setDisallowBiometricsIfPolicyExists(
+                         promptInfo.isDisallowBiometricsIfPolicyExists())
+                 .setShowEmergencyCallButton(promptInfo.isShowEmergencyCallButton())
+-                .setReceiveSystemEvents(true)
+-                .setClassNameIfItIsConfirmDeviceCredentialActivity();
++                .setReceiveSystemEvents(true);
+ 
+         if (Flags.enableBiometricsToUnlockPrivateSpace()) {
+             promptBuilder = promptBuilder.setAllowBackgroundAuthentication(true /* allow */,

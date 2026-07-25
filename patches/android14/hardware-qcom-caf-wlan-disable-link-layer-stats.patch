@@ -1,0 +1,39 @@
+diff --git a/qcwcn/wifi_hal/Android.mk b/qcwcn/wifi_hal/Android.mk
+--- a/qcwcn/wifi_hal/Android.mk
++++ b/qcwcn/wifi_hal/Android.mk
+@@ -46,6 +46,10 @@ ifneq ($(TARGET_USES_AOSP_FOR_WLAN), true)
+ LOCAL_CFLAGS += -DWCNSS_QTI_AOSP
+ endif
+ 
++ifeq ($(TARGET_DISABLE_WIFI_LINK_LAYER_STATS), true)
++LOCAL_CFLAGS += -DWIFI_DISABLE_LINK_LAYER_STATS
++endif
++
+ ifeq ($(strip $(CONFIG_MAC_PRIVACY_LOGGING)),true)
+ LOCAL_CFLAGS += -DCONFIG_MAC_PRIVACY_LOGGING
+ endif
+@@ -133,6 +137,10 @@ ifeq ($(TARGET_BUILD_VARIANT),userdebug)
+ LOCAL_CFLAGS += "-DLOG_NDEBUG=0"
+ endif
+ 
++ifeq ($(TARGET_DISABLE_WIFI_LINK_LAYER_STATS), true)
++LOCAL_CFLAGS += -DWIFI_DISABLE_LINK_LAYER_STATS
++endif
++
+ ifeq ($(strip $(CONFIG_MAC_PRIVACY_LOGGING)),true)
+ LOCAL_CFLAGS += -DCONFIG_MAC_PRIVACY_LOGGING
+ endif
+diff --git a/qcwcn/wifi_hal/wifi_hal.cpp b/qcwcn/wifi_hal/wifi_hal.cpp
+--- a/qcwcn/wifi_hal/wifi_hal.cpp
++++ b/qcwcn/wifi_hal/wifi_hal.cpp
+@@ -2540,6 +2540,10 @@ wifi_error wifi_get_supported_feature_set(wifi_interface_handle iface,
+         info->supported_feature_set = *set;
+         ALOGV("Supported feature set acquired : %" PRIx64, *set);
+     }
++#ifdef WIFI_DISABLE_LINK_LAYER_STATS
++    *set &= ~WIFI_FEATURE_LINK_LAYER_STATS;
++    info->supported_feature_set = *set;
++#endif
+     return WIFI_SUCCESS;
+ }
+ 

@@ -1,0 +1,44 @@
+diff --git a/server/BandwidthController.cpp b/server/BandwidthController.cpp
+index 438dbb8..c0f7381 100644
+--- a/server/BandwidthController.cpp
++++ b/server/BandwidthController.cpp
+@@ -171,6 +171,12 @@ static const std::vector<std::string> IPT_FLUSH_COMMANDS = {
+ 
+ static const uint32_t uidBillingMask = Fwmark::getUidBillingMask();
+ 
++bool useBpfAccounting() {
++    char value[PROPERTY_VALUE_MAX] = {};
++    property_get("ro.kernel.ebpf.supported", value, "true");
++    return strcmp(value, "false") != 0;
++}
++
+ /**
+  * Basic commands for creation of hooks into data accounting and data boxes.
+  *
+@@ -203,6 +209,26 @@ static const uint32_t uidBillingMask = Fwmark::getUidBillingMask();
+  */
+ 
+ std::vector<std::string> getBasicAccountingCommands() {
++    if (!useBpfAccounting()) {
++        return {
++                "*filter",
++                "-A bw_INPUT -j bw_global_alert",
++                "-A bw_INPUT -m owner --socket-exists",
++                "-A bw_OUTPUT -j bw_global_alert",
++                "-A bw_OUTPUT -m owner --socket-exists",
++                "-A bw_costly_shared -j bw_penalty_box",
++                "-A bw_penalty_box -j bw_happy_box",
++                "-A bw_happy_box -j bw_data_saver",
++                "-A bw_data_saver -j RETURN",
++                "COMMIT",
++                "*raw",
++                "-A bw_raw_PREROUTING -m owner --socket-exists",
++                "COMMIT",
++                "*mangle",
++                "-A bw_mangle_POSTROUTING -m owner --socket-exists",
++                COMMIT_AND_CLOSE};
++    }
++
+     // clang-format off
+     std::vector<std::string> ipt_basic_accounting_commands = {
+             "*filter",

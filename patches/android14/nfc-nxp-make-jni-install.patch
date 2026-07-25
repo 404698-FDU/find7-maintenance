@@ -1,0 +1,10 @@
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -23,6 +23,5 @@ android_app {
+         "framework-res",
+     ],
+-    jni_libs: ["libnfc_jni"],
+     optimize: {
+         enabled: false,
+     },

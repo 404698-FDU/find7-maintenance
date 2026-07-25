@@ -1,0 +1,12 @@
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -5,6 +5,7 @@ package {
+ 
+ // NXP Configuration
+ android_app {
+     name: "Nfc",
++    overrides: ["NfcNci"],
+     defaults: ["NfcNciDefaults"],
+     certificate: "platform",
+    sdk_version: "core_platform",

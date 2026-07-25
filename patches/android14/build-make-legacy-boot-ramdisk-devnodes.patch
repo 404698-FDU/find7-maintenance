@@ -1,0 +1,32 @@
+diff --git a/core/Makefile b/core/Makefile
+index 849dac707..bc44ce201 100644
+--- a/core/Makefile
++++ b/core/Makefile
+@@ -6826,10 +6826,12 @@ endif
+ 	$(hide) $(call fs_config,$(zip_root)/ROOT,) > $(zip_root)/META/root_filesystem_config.txt
+ 	@# BOOT/RAMDISK contains the first stage and recovery ramdisk.
+ 	$(hide) $(call fs_config,$(zip_root)/BOOT/RAMDISK,) > $(zip_root)/META/boot_filesystem_config.txt
++ifdef BUILDING_RAMDISK_IMAGE
++	$(hide) cp $(RAMDISK_NODE_LIST) $(zip_root)/META/ramdisk_node_list
++endif
+ ifdef BUILDING_INIT_BOOT_IMAGE
+ 	$(hide) $(call package_files-copy-root, $(TARGET_RAMDISK_OUT),$(zip_root)/INIT_BOOT/RAMDISK)
+ 	$(hide) $(call fs_config,$(zip_root)/INIT_BOOT/RAMDISK,) > $(zip_root)/META/init_boot_filesystem_config.txt
+-	$(hide) cp $(RAMDISK_NODE_LIST) $(zip_root)/META/ramdisk_node_list
+ ifdef BOARD_KERNEL_PAGESIZE
+ 	$(hide) echo "$(BOARD_KERNEL_PAGESIZE)" > $(zip_root)/INIT_BOOT/pagesize
+ endif # BOARD_KERNEL_PAGESIZE
+diff --git a/tools/releasetools/add_img_to_target_files.py b/tools/releasetools/add_img_to_target_files.py
+index 65387ac8a..0d1d30d0f 100644
+--- a/tools/releasetools/add_img_to_target_files.py
++++ b/tools/releasetools/add_img_to_target_files.py
+@@ -963,7 +963,8 @@ def AddImagesToTargetFiles(filename):
+     for index, b in enumerate(boot_images.split()):
+       # common.GetBootableImage() returns the image directly if present.
+       boot_image = common.GetBootableImage(
+-          "IMAGES/" + b, b, OPTIONS.input_tmp, "BOOT")
++          "IMAGES/" + b, b, OPTIONS.input_tmp, "BOOT",
++          dev_nodes=True)
+       # boot.img may be unavailable in some targets (e.g. aosp_arm64).
+       if boot_image:
+         boot_image_path = os.path.join(OPTIONS.input_tmp, "IMAGES", b)

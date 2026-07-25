@@ -1,0 +1,37 @@
+diff --git a/core/java/android/hardware/Camera.java b/core/java/android/hardware/Camera.java
+index db2686c77..beac4d310 100644
+--- a/core/java/android/hardware/Camera.java
++++ b/core/java/android/hardware/Camera.java
+@@ -17,7 +17,12 @@
+ package android.hardware;
+ 
+ import static android.system.OsConstants.EACCES;
++import static android.system.OsConstants.EBUSY;
+ import static android.system.OsConstants.ENODEV;
++import static android.system.OsConstants.EINVAL;
++import static android.system.OsConstants.ENOSYS;
++import static android.system.OsConstants.EOPNOTSUPP;
++import static android.system.OsConstants.EUSERS;
+ 
+ import android.annotation.Nullable;
+ import android.annotation.SdkConstant;
+diff --git a/core/java/android/hardware/camera2/legacy/LegacyCameraDevice.java b/core/java/android/hardware/camera2/legacy/LegacyCameraDevice.java
+index 081c97ff8..582d3d88c 100644
+--- a/core/java/android/hardware/camera2/legacy/LegacyCameraDevice.java
++++ b/core/java/android/hardware/camera2/legacy/LegacyCameraDevice.java
+@@ -110,11 +110,13 @@ public class LegacyCameraDevice implements AutoCloseable {
+         if (holder == null) {
+             return new CaptureResultExtras(ILLEGAL_VALUE, ILLEGAL_VALUE, ILLEGAL_VALUE,
+                     ILLEGAL_VALUE, ILLEGAL_VALUE, ILLEGAL_VALUE, ILLEGAL_VALUE, null,
+-                    ILLEGAL_VALUE, ILLEGAL_VALUE, ILLEGAL_VALUE);
++                    ILLEGAL_VALUE, ILLEGAL_VALUE, ILLEGAL_VALUE,
++                    /*hasReadoutTimestamp*/false, /*readoutTimestamp*/0L);
+         }
+         return new CaptureResultExtras(holder.getRequestId(), holder.getSubsequeceId(),
+                 /*afTriggerId*/0, /*precaptureTriggerId*/0, holder.getFrameNumber(),
+-                /*partialResultCount*/1, errorStreamId, null, holder.getFrameNumber(), -1, -1);
++                /*partialResultCount*/1, errorStreamId, null, holder.getFrameNumber(), -1, -1,
++                /*hasReadoutTimestamp*/false, /*readoutTimestamp*/0L);
+     }
+ 
+     /**

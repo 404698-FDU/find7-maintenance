@@ -1,0 +1,11 @@
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -5163,4 +5163,7 @@
+   <java-symbol type="string" name="config_defaultContextualSearchKey" />
+   <java-symbol type="string" name="config_defaultContextualSearchEnabled" />
+   <java-symbol type="string" name="config_defaultContextualSearchLegacyEnabled" />
++
++  <!-- Packages that require biometric authentication before Settings can modify them. -->
++  <java-symbol type="array" name="config_biometric_protected_package_names" />
+ </resources>

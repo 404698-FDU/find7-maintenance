@@ -1,0 +1,22 @@
+diff --git a/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp b/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp
+index 8cf1d2cbf..5e223d97a 100644
+--- a/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp
++++ b/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp
+@@ -20,6 +20,7 @@
+ #include <utils/Errors.h>
+ #include <utils/Trace.h>
+ #include <camera/CameraUtils.h>
++#include <camera/camera2/OutputConfiguration.h>
+ 
+ #include "jni.h"
+ #include <nativehelper/JNIHelp.h>
+@@ -721,7 +722,8 @@ static jint LegacyCameraDevice_nativeSetSurfaceOrientation(JNIEnv* env, jobject
+ 
+     int32_t transform = 0;
+ 
+-    if ((err = CameraUtils::getRotationTransform(staticMetadata, /*out*/&transform)) != NO_ERROR) {
++    if ((err = CameraUtils::getRotationTransform(staticMetadata,
++            OutputConfiguration::MIRROR_MODE_AUTO, /*out*/&transform)) != NO_ERROR) {
+         ALOGE("%s: Invalid rotation transform %s (%d)", __FUNCTION__, strerror(-err),
+                 err);
+         return err;

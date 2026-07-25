@@ -1,0 +1,38 @@
+diff --git a/nxp/src/com/android/nfc/dhimpl/NativeNfcTag.java b/nxp/src/com/android/nfc/dhimpl/NativeNfcTag.java
+index fea11b2..f499564 100755
+--- a/nxp/src/com/android/nfc/dhimpl/NativeNfcTag.java
++++ b/nxp/src/com/android/nfc/dhimpl/NativeNfcTag.java
+@@ -872,4 +872,32 @@ public class NativeNfcTag implements TagEndpoint {
+             }
+         }
+     }
++
++    @Override
++    public NdefMessage getNdef() {
++        Log.d(TAG, "getNdef: Searching for NfcCharging information");
++        int[] ndefinfo = new int[2];
++        int status;
++        NdefMessage ndefMsg = null;
++        status = checkNdefWithStatus(ndefinfo);
++        if (status != 0) {
++            Log.d(TAG, "Check NDEF Failed - status = " + status);
++            return ndefMsg;
++        }
++
++        byte[] buff = readNdef();
++        if (buff != null && buff.length > 0) {
++            try {
++                ndefMsg = new NdefMessage(buff);
++            } catch (FormatException e) {
++                // Create an intent anyway, without NDEF messages
++                ndefMsg = null;
++            }
++        } else if (buff != null) {
++            // Empty buffer, unformatted tags fall into this case
++            ndefMsg = null;
++        }
++
++        return ndefMsg;
++    }
+ }
+

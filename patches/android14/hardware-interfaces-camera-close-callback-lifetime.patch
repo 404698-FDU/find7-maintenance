@@ -1,0 +1,255 @@
+diff --git a/camera/device/1.0/default/CameraDevice.cpp b/camera/device/1.0/default/CameraDevice.cpp
+index 80733d1..2f8c15b 100644
+--- a/camera/device/1.0/default/CameraDevice.cpp
++++ b/camera/device/1.0/default/CameraDevice.cpp
+@@ -39,6 +39,32 @@ using ::android::hardware::graphics::common::V1_0::PixelFormat;
+ 
+ HandleImporter CameraDevice::sHandleImporter;
+ 
++CameraDevice::CallbackGuard::CallbackGuard(CameraDevice* device)
++        : mDevice(device), mActive(device->beginCallback(&mCallback)) {}
++
++CameraDevice::CallbackGuard::~CallbackGuard() {
++    if (mActive) {
++        mDevice->endCallback();
++    }
++}
++
++bool CameraDevice::beginCallback(sp<ICameraDeviceCallback>* callback) {
++    Mutex::Autolock _l(mCallbackLock);
++    if (!mCallbacksEnabled || mDeviceCallback == nullptr) {
++        return false;
++    }
++    ++mCallbacksInFlight;
++    *callback = mDeviceCallback;
++    return true;
++}
++
++void CameraDevice::endCallback() {
++    Mutex::Autolock _l(mCallbackLock);
++    if (--mCallbacksInFlight == 0) {
++        mCallbackCondition.broadcast();
++    }
++}
++
+ Status CameraDevice::getHidlStatus(const int& status) {
+     switch (status) {
+         case 0: return Status::OK;
+@@ -365,7 +391,8 @@ CameraDevice::CameraHeapMemory::~CameraHeapMemory() {
+ camera_memory_t* CameraDevice::sGetMemory(int fd, size_t buf_size, uint_t num_bufs, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
+-    if (object->mDeviceCallback == nullptr) {
++    CallbackGuard callback(object);
++    if (!callback.active()) {
+         ALOGE("%s: camera HAL request memory while camera is not opened!", __FUNCTION__);
+         return nullptr;
+     }
+@@ -378,7 +405,7 @@ camera_memory_t* CameraDevice::sGetMemory(int fd, size_t buf_size, uint_t num_bu
+     }
+     mem->incStrong(mem);
+     hidl_handle hidlHandle = mem->mHidlHandle;
+-    MemoryId id = object->mDeviceCallback->registerMemory(hidlHandle, buf_size, num_bufs);
++    MemoryId id = callback.callback()->registerMemory(hidlHandle, buf_size, num_bufs);
+     mem->handle.mId = id;
+ 
+     {
+@@ -402,11 +429,17 @@ void CameraDevice::sPutMemory(camera_memory_t *data) {
+         ALOGE("%s: camera HAL return memory for a null device!", __FUNCTION__);
+         return;
+     }
+-    if (device->mDeviceCallback == nullptr) {
++    CallbackGuard callback(device);
++    if (!callback.active()) {
+         ALOGE("%s: camera HAL return memory while camera is not opened!", __FUNCTION__);
++        {
++            Mutex::Autolock _l(device->mMemoryMapLock);
++            device->mMemoryMap.erase(mem->handle.mId);
++        }
++        mem->decStrong(mem);
+         return;
+     }
+-    device->mDeviceCallback->unregisterMemory(mem->handle.mId);
++    callback.callback()->unregisterMemory(mem->handle.mId);
+     {
+         Mutex::Autolock _l(device->mMemoryMapLock);
+         device->mMemoryMap.erase(mem->handle.mId);
+@@ -418,8 +451,9 @@ void CameraDevice::sPutMemory(camera_memory_t *data) {
+ void CameraDevice::sNotifyCb(int32_t msg_type, int32_t ext1, int32_t ext2, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
+-    if (object->mDeviceCallback != nullptr) {
+-        object->mDeviceCallback->notifyCallback((NotifyCallbackMsg) msg_type, ext1, ext2);
++    CallbackGuard callback(object);
++    if (callback.active()) {
++        callback.callback()->notifyCallback((NotifyCallbackMsg) msg_type, ext1, ext2);
+     }
+ }
+ 
+@@ -427,13 +461,17 @@ void CameraDevice::sDataCb(int32_t msg_type, const camera_memory_t *data, unsign
+         camera_frame_metadata_t *metadata, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
++    CallbackGuard callback(object);
++    if (!callback.active() || data == nullptr || data->handle == nullptr) {
++        return;
++    }
+     sp<CameraHeapMemory> mem(static_cast<CameraHeapMemory*>(data->handle));
+     if (index >= mem->mNumBufs) {
+         ALOGE("%s: invalid buffer index %d, max allowed is %d", __FUNCTION__,
+              index, mem->mNumBufs);
+         return;
+     }
+-    if (object->mDeviceCallback != nullptr) {
++    {
+         CameraFrameMetadata hidlMetadata;
+         if (metadata) {
+             hidlMetadata.faces.resize(metadata->number_of_faces);
+@@ -455,14 +493,15 @@ void CameraDevice::sDataCb(int32_t msg_type, const camera_memory_t *data, unsign
+             }
+         }
+         CameraHeapMemory* mem = static_cast<CameraHeapMemory *>(data->handle);
+-        object->mDeviceCallback->dataCallback(
++        callback.callback()->dataCallback(
+                 (DataCallbackMsg) msg_type, mem->handle.mId, index, hidlMetadata);
+     }
+ }
+ 
+ void CameraDevice::handleCallbackTimestamp(
+         nsecs_t timestamp, int32_t msg_type,
+-        MemoryId memId , unsigned index, native_handle_t* handle) {
++        MemoryId memId , unsigned index, native_handle_t* handle,
++        const sp<ICameraDeviceCallback>& callback) {
+     uint32_t batchSize = 0;
+     {
+         Mutex::Autolock _l(mBatchLock);
+@@ -470,7 +509,7 @@ void CameraDevice::handleCallbackTimestamp(
+     }
+ 
+     if (batchSize == 0) { // non-batch mode
+-        mDeviceCallback->handleCallbackTimestamp(
++        callback->handleCallbackTimestamp(
+                 (DataCallbackMsg) msg_type, handle, memId, index, timestamp);
+     } else { // batch mode
+         Mutex::Autolock _l(mBatchLock);
+@@ -486,7 +525,7 @@ void CameraDevice::handleCallbackTimestamp(
+ 
+         // Send batched frames to camera framework
+         if (mInflightBatch.size() >= batchSize) {
+-            mDeviceCallback->handleCallbackTimestampBatch(
++            callback->handleCallbackTimestampBatch(
+                     (DataCallbackMsg) mBatchMsgType, mInflightBatch);
+             mInflightBatch.clear();
+         }
+@@ -497,6 +536,10 @@ void CameraDevice::sDataCbTimestamp(nsecs_t timestamp, int32_t msg_type,
+         const camera_memory_t *data, unsigned index, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
++    CallbackGuard callback(object);
++    if (!callback.active() || data == nullptr || data->handle == nullptr) {
++        return;
++    }
+     // Start refcounting the heap object from here on.  When the clients
+     // drop all references, it will be destroyed (as well as the enclosed
+     // MemoryHeapBase.
+@@ -518,13 +561,12 @@ void CameraDevice::sDataCbTimestamp(nsecs_t timestamp, int32_t msg_type,
+         }
+     }
+ 
+-    if (object->mDeviceCallback != nullptr) {
+-        if (handle == nullptr) {
+-            object->mDeviceCallback->dataCallbackTimestamp(
+-                    (DataCallbackMsg) msg_type, mem->handle.mId, index, timestamp);
+-        } else {
+-            object->handleCallbackTimestamp(timestamp, msg_type, mem->handle.mId, index, handle);
+-        }
++    if (handle == nullptr) {
++        callback.callback()->dataCallbackTimestamp(
++                (DataCallbackMsg) msg_type, mem->handle.mId, index, timestamp);
++    } else {
++        object->handleCallbackTimestamp(
++                timestamp, msg_type, mem->handle.mId, index, handle, callback.callback());
+     }
+ }
+ 
+@@ -671,7 +713,11 @@ Return<Status> CameraDevice::open(const sp<ICameraDeviceCallback>& callback) {
+     }
+ 
+     initHalPreviewWindow();
+-    mDeviceCallback = callback;
++    {
++        Mutex::Autolock _callback_l(mCallbackLock);
++        mDeviceCallback = callback;
++        mCallbacksEnabled = true;
++    }
+ 
+     if (mDevice->ops->set_callbacks) {
+         mDevice->ops->set_callbacks(mDevice,
+@@ -1010,6 +1056,18 @@ Return<void> CameraDevice::close() {
+ 
+ void CameraDevice::closeLocked() {
+     ALOGI("Closing camera %s", mCameraId.c_str());
++    {
++        Mutex::Autolock _callback_l(mCallbackLock);
++        mCallbacksEnabled = false;
++        mDeviceCallback.clear();
++        while (mCallbacksInFlight != 0) {
++            mCallbackCondition.wait(mCallbackLock);
++        }
++    }
++    {
++        Mutex::Autolock _preview_l(mHalPreviewWindow.mLock);
++        mHalPreviewWindow.mPreviewCallback.clear();
++    }
+     if(mDevice) {
+         int rc = mDevice->common.close(&mDevice->common);
+         if (rc != OK) {
+diff --git a/camera/device/1.0/default/CameraDevice_1_0.h b/camera/device/1.0/default/CameraDevice_1_0.h
+index 2c980f0..5af5abc 100644
+--- a/camera/device/1.0/default/CameraDevice_1_0.h
++++ b/camera/device/1.0/default/CameraDevice_1_0.h
+@@ -18,6 +18,7 @@
+ #define ANDROID_HARDWARE_CAMERA_DEVICE_V1_0_CAMERADEVICE_H
+ 
+ #include <unordered_map>
++#include "utils/Condition.h"
+ #include "utils/Mutex.h"
+ #include "utils/SortedVector.h"
+ #include "CameraModule.h"
+@@ -152,6 +153,26 @@ private:
+         std::unordered_map<buffer_handle_t*, uint64_t> mBufferIdMap;
+     } mHalPreviewWindow;
+ 
++    class CallbackGuard {
++    public:
++        explicit CallbackGuard(CameraDevice* device);
++        ~CallbackGuard();
++        bool active() const { return mActive; }
++        const sp<ICameraDeviceCallback>& callback() const { return mCallback; }
++
++    private:
++        CameraDevice* mDevice;
++        sp<ICameraDeviceCallback> mCallback;
++        bool mActive;
++    };
++
++    bool beginCallback(sp<ICameraDeviceCallback>* callback);
++    void endCallback();
++    mutable Mutex mCallbackLock;
++    Condition mCallbackCondition;
++    uint32_t mCallbacksInFlight = 0;
++    bool mCallbacksEnabled = false;
++
+     // gating access to mDevice, mInitFail, mDisconnected
+     mutable Mutex mLock;
+ 
+@@ -180,7 +201,8 @@ private:
+ 
+     void handleCallbackTimestamp(
+             nsecs_t timestamp, int32_t msg_type,
+-            MemoryId memId , unsigned index, native_handle_t* handle);
++            MemoryId memId , unsigned index, native_handle_t* handle,
++            const sp<ICameraDeviceCallback>& callback);
+     void releaseRecordingFrameLocked(uint32_t memId, uint32_t bufferIndex, const native_handle_t*);
+ 
+     // shared memory methods

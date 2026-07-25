@@ -1,0 +1,420 @@
+diff --git a/service-t/jni/com_android_server_net_NetworkStatsService.cpp b/service-t/jni/com_android_server_net_NetworkStatsService.cpp
+index 741f13c..b962c14 100644
+--- a/service-t/jni/com_android_server_net_NetworkStatsService.cpp
++++ b/service-t/jni/com_android_server_net_NetworkStatsService.cpp
+@@ -16,6 +16,7 @@
+ 
+ #define LOG_TAG "NetworkStatsNative"
+ 
++#include <android-base/properties.h>
+ #include <cutils/qtaguid.h>
+ #include <dirent.h>
+ #include <errno.h>
+@@ -39,10 +40,15 @@ using android::bpf::NetworkTraceHandler;
+ 
+ namespace android {
+ 
+-static const char* QTAGUID_IFACE_STATS = "/proc/net/xt_qtaguid/iface_stat_fmt";
++static const char* QTAGUID_IFACE_STATS = "/proc/net/xt_qtaguid/iface_stat_all";
+ static const char* QTAGUID_UID_STATS = "/proc/net/xt_qtaguid/stats";
+ 
++static bool useBpfStats() {
++    return android::base::GetBoolProperty("ro.kernel.ebpf.supported", true);
++}
++
+ static void nativeRegisterIface(JNIEnv* env, jclass clazz, jstring iface) {
++    if (!useBpfStats()) return;
+     ScopedUtfChars iface8(env, iface);
+     if (iface8.c_str() == nullptr) return;
+     bpfRegisterIface(iface8.c_str());
+@@ -84,19 +90,27 @@ static int parseIfaceStats(const char* iface, StatsValue* stats) {
+ 
+     char buffer[384];
+     char cur_iface[32];
+-    uint64_t rxBytes, rxPackets, txBytes, txPackets, tcpRxPackets, tcpTxPackets;
++    int active;
++    uint64_t rxBytes, rxPackets, txBytes, txPackets;
++    uint64_t activeRxBytes, activeRxPackets, activeTxBytes, activeTxPackets;
+ 
+     while (fgets(buffer, sizeof(buffer), fp) != NULL) {
+-        int matched = sscanf(buffer, "%31s %" SCNu64 " %" SCNu64 " %" SCNu64
+-                " %" SCNu64 " " "%*u %" SCNu64 " %*u %*u %*u %*u "
+-                "%*u %" SCNu64 " %*u %*u %*u %*u", cur_iface, &rxBytes,
+-                &rxPackets, &txBytes, &txPackets, &tcpRxPackets, &tcpTxPackets);
+-        if (matched >= 5) {
++        int matched = sscanf(buffer, "%31s %d %" SCNu64 " %" SCNu64 " %" SCNu64
++                " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64,
++                cur_iface, &active, &rxBytes, &rxPackets, &txBytes, &txPackets,
++                &activeRxBytes, &activeRxPackets, &activeTxBytes, &activeTxPackets);
++        if (matched >= 6) {
+             if (!iface || !strcmp(iface, cur_iface)) {
+                 stats->rxBytes += rxBytes;
+                 stats->rxPackets += rxPackets;
+                 stats->txBytes += txBytes;
+                 stats->txPackets += txPackets;
++                if (active && matched == 10) {
++                    stats->rxBytes += activeRxBytes;
++                    stats->rxPackets += activeRxPackets;
++                    stats->txBytes += activeTxBytes;
++                    stats->txPackets += activeTxPackets;
++                }
+             }
+         }
+     }
+@@ -142,7 +156,7 @@ static int parseUidStats(const uint32_t uid, StatsValue* stats) {
+ static jobject nativeGetTotalStat(JNIEnv* env, jclass clazz) {
+     StatsValue stats = {};
+ 
+-    if (bpfGetIfaceStats(nullptr, &stats) == 0) {
++    if (useBpfStats() && bpfGetIfaceStats(nullptr, &stats) == 0) {
+         return statsValueToEntry(env, &stats);
+     } else {
+         if (parseIfaceStats(nullptr, &stats) == 0) {
+@@ -161,7 +175,7 @@ static jobject nativeGetIfaceStat(JNIEnv* env, jclass clazz, jstring iface) {
+ 
+     StatsValue stats = {};
+ 
+-    if (bpfGetIfaceStats(iface8.c_str(), &stats) == 0) {
++    if (useBpfStats() && bpfGetIfaceStats(iface8.c_str(), &stats) == 0) {
+         return statsValueToEntry(env, &stats);
+     } else {
+         if (parseIfaceStats(iface8.c_str(), &stats) == 0) {
+@@ -175,7 +189,7 @@ static jobject nativeGetIfaceStat(JNIEnv* env, jclass clazz, jstring iface) {
+ static jobject nativeGetUidStat(JNIEnv* env, jclass clazz, jint uid) {
+     StatsValue stats = {};
+ 
+-    if (bpfGetUidStats(uid, &stats) == 0) {
++    if (useBpfStats() && bpfGetUidStats(uid, &stats) == 0) {
+         return statsValueToEntry(env, &stats);
+     } else {
+         if (parseUidStats(uid, &stats) == 0) {
+diff --git a/service-t/src/com/android/server/net/BpfInterfaceMapHelper.java b/service-t/src/com/android/server/net/BpfInterfaceMapHelper.java
+index 3c95b8e..f3f876e 100644
+--- a/service-t/src/com/android/server/net/BpfInterfaceMapHelper.java
++++ b/service-t/src/com/android/server/net/BpfInterfaceMapHelper.java
+@@ -16,6 +16,7 @@
+ package com.android.server.net;
+ 
+ import android.os.Build;
++import android.os.SystemProperties;
+ import android.system.ErrnoException;
+ import android.util.IndentingPrintWriter;
+ import android.util.Log;
+@@ -34,6 +35,7 @@ import com.android.net.module.util.Struct.S32;
+ @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+ public class BpfInterfaceMapHelper {
+     private static final String TAG = BpfInterfaceMapHelper.class.getSimpleName();
++    private static final String EBPF_SUPPORTED_PROPERTY = "ro.kernel.ebpf.supported";
+     // This is current path but may be changed soon.
+     private static final String IFACE_INDEX_NAME_MAP_PATH =
+             "/sys/fs/bpf/netd_shared/map_netd_iface_index_name_map";
+@@ -55,6 +57,9 @@ public class BpfInterfaceMapHelper {
+     public static class Dependencies {
+         /** Create BpfMap for updating interface and index mapping. */
+         public IBpfMap<S32, InterfaceMapValue> getInterfaceMap() {
++            if (!SystemProperties.getBoolean(EBPF_SUPPORTED_PROPERTY, true)) {
++                return null;
++            }
+             try {
+                 return new BpfMap<>(IFACE_INDEX_NAME_MAP_PATH,
+                     S32.class, InterfaceMapValue.class);
+@@ -67,6 +72,7 @@ public class BpfInterfaceMapHelper {
+ 
+     /** get interface name by interface index from bpf map */
+     public String getIfNameByIndex(final int index) {
++        if (mIndexToIfaceBpfMap == null) return null;
+         try {
+             final InterfaceMapValue value = mIndexToIfaceBpfMap.getValue(new S32(index));
+             if (value == null) {
+@@ -86,6 +92,10 @@ public class BpfInterfaceMapHelper {
+      * @param pw print writer
+      */
+     public void dump(final IndentingPrintWriter pw) {
++        if (mIndexToIfaceBpfMap == null) {
++            pw.println("Unavailable: legacy network statistics are active");
++            return;
++        }
+         pw.println("BPF map status:");
+         pw.increaseIndent();
+         BpfDump.dumpMapStatus(mIndexToIfaceBpfMap, pw, "IfaceIndexNameMap",
+diff --git a/service-t/src/com/android/server/net/NetworkStatsFactory.java b/service-t/src/com/android/server/net/NetworkStatsFactory.java
+index 5f66f47..9c1ee03 100644
+--- a/service-t/src/com/android/server/net/NetworkStatsFactory.java
++++ b/service-t/src/com/android/server/net/NetworkStatsFactory.java
+@@ -17,7 +17,9 @@
+ package com.android.server.net;
+ 
+ import static android.net.NetworkStats.INTERFACES_ALL;
++import static android.net.NetworkStats.SET_ALL;
+ import static android.net.NetworkStats.TAG_ALL;
++import static android.net.NetworkStats.TAG_NONE;
+ import static android.net.NetworkStats.UID_ALL;
+ 
+ import android.annotation.NonNull;
+@@ -26,12 +28,19 @@ import android.content.Context;
+ import android.net.NetworkStats;
+ import android.net.UnderlyingNetworkInfo;
+ import android.os.ServiceSpecificException;
++import android.os.StrictMode;
+ import android.os.SystemClock;
++import android.os.SystemProperties;
+ 
+ import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.annotations.VisibleForTesting;
++import com.android.internal.util.ProcFileReader;
+ import com.android.server.BpfNetMaps;
+ 
++import libcore.io.IoUtils;
++
++import java.io.File;
++import java.io.FileInputStream;
+ import java.io.IOException;
+ import java.net.ProtocolException;
+ import java.util.Map;
+@@ -49,9 +58,16 @@ public class NetworkStatsFactory {
+     }
+ 
+     private static final String TAG = "NetworkStatsFactory";
++    private static final String EBPF_SUPPORTED_PROPERTY = "ro.kernel.ebpf.supported";
++
++    private final File mStatsXtIfaceAll =
++            new File("/proc/net/xt_qtaguid/iface_stat_all");
++    private final File mStatsXtUid = new File("/proc/net/xt_qtaguid/stats");
++    private final boolean mUseBpfStats;
+ 
+     private final Context mContext;
+ 
++    @Nullable
+     private final BpfNetMaps mBpfNetMaps;
+ 
+     /**
+@@ -155,7 +171,8 @@ public class NetworkStatsFactory {
+ 
+     @VisibleForTesting
+     public NetworkStatsFactory(@NonNull Context ctx, Dependencies deps) {
+-        mBpfNetMaps = deps.createBpfNetMaps(ctx);
++        mUseBpfStats = SystemProperties.getBoolean(EBPF_SUPPORTED_PROPERTY, true);
++        mBpfNetMaps = mUseBpfStats ? deps.createBpfNetMaps(ctx) : null;
+         synchronized (mPersistentDataLock) {
+             mPersistSnapshot = new NetworkStats(SystemClock.elapsedRealtime(), -1);
+             mTunAnd464xlatAdjustedStats = new NetworkStats(SystemClock.elapsedRealtime(), -1);
+@@ -170,7 +187,48 @@ public class NetworkStatsFactory {
+      * device boot, and may include details about inactive interfaces.
+      */
+     public NetworkStats readNetworkStatsSummaryXt() throws IOException {
+-        return mDeps.getNetworkStatsDev();
++        if (mUseBpfStats) {
++            return mDeps.getNetworkStatsDev();
++        }
++        return readLegacyNetworkStatsSummary();
++    }
++
++    private NetworkStats readLegacyNetworkStatsSummary() throws IOException {
++        final StrictMode.ThreadPolicy savedPolicy = StrictMode.allowThreadDiskReads();
++        final NetworkStats stats = new NetworkStats(SystemClock.elapsedRealtime(), 6);
++        final NetworkStats.Entry entry = new NetworkStats.Entry();
++
++        ProcFileReader reader = null;
++        try {
++            reader = new ProcFileReader(new FileInputStream(mStatsXtIfaceAll));
++            while (reader.hasMoreData()) {
++                entry.iface = reader.nextString();
++                entry.uid = UID_ALL;
++                entry.set = SET_ALL;
++                entry.tag = TAG_NONE;
++
++                final boolean active = reader.nextInt() != 0;
++                entry.rxBytes = reader.nextLong();
++                entry.rxPackets = reader.nextLong();
++                entry.txBytes = reader.nextLong();
++                entry.txPackets = reader.nextLong();
++                if (active) {
++                    entry.rxBytes += reader.nextLong();
++                    entry.rxPackets += reader.nextLong();
++                    entry.txBytes += reader.nextLong();
++                    entry.txPackets += reader.nextLong();
++                }
++
++                stats.insertEntry(entry);
++                reader.finishLine();
++            }
++        } catch (NullPointerException | NumberFormatException e) {
++            throw protocolExceptionWithCause("problem parsing legacy iface stats", e);
++        } finally {
++            IoUtils.closeQuietly(reader);
++            StrictMode.setThreadPolicy(savedPolicy);
++        }
++        return stats;
+     }
+ 
+     public NetworkStats readNetworkStatsDetail() throws IOException {
+@@ -179,6 +237,7 @@ public class NetworkStatsFactory {
+ 
+     @GuardedBy("mPersistentDataLock")
+     private void requestSwapActiveStatsMapLocked() throws IOException {
++        if (mBpfNetMaps == null) return;
+         try {
+             // Do a active map stats swap. Once the swap completes, this code
+             // can read and clean the inactive map without races.
+@@ -207,13 +266,18 @@ public class NetworkStatsFactory {
+             // Take a defensive copy. mPersistSnapshot is mutated in some cases below
+             final NetworkStats prev = mPersistSnapshot.clone();
+ 
+-            requestSwapActiveStatsMapLocked();
+-            // Stats are always read from the inactive map, so they must be read after the
+-            // swap
+-            final NetworkStats stats = mDeps.getNetworkStatsDetail();
+-            // BPF stats are incremental; fold into mPersistSnapshot.
+-            mPersistSnapshot.setElapsedRealtime(stats.getElapsedRealtime());
+-            mPersistSnapshot.combineAllValues(stats);
++            if (mUseBpfStats) {
++                requestSwapActiveStatsMapLocked();
++                // Stats are always read from the inactive map, so they must be read after the
++                // swap.
++                final NetworkStats stats = mDeps.getNetworkStatsDetail();
++                // BPF stats are incremental; fold into mPersistSnapshot.
++                mPersistSnapshot.setElapsedRealtime(stats.getElapsedRealtime());
++                mPersistSnapshot.combineAllValues(stats);
++            } else {
++                // xt_qtaguid values are cumulative since boot.
++                mPersistSnapshot = readLegacyNetworkStatsDetail();
++            }
+ 
+             NetworkStats adjustedStats = adjustForTunAnd464Xlat(mPersistSnapshot, prev, vpnArray);
+ 
+@@ -223,6 +287,45 @@ public class NetworkStatsFactory {
+         }
+     }
+ 
++    private NetworkStats readLegacyNetworkStatsDetail() throws IOException {
++        final StrictMode.ThreadPolicy savedPolicy = StrictMode.allowThreadDiskReads();
++        final NetworkStats stats = new NetworkStats(SystemClock.elapsedRealtime(), 24);
++        final NetworkStats.Entry entry = new NetworkStats.Entry();
++        int idx = 1;
++        int lastIdx = 1;
++
++        ProcFileReader reader = null;
++        try {
++            reader = new ProcFileReader(new FileInputStream(mStatsXtUid));
++            reader.finishLine();
++            while (reader.hasMoreData()) {
++                idx = reader.nextInt();
++                if (idx != lastIdx + 1) {
++                    throw new ProtocolException(
++                            "inconsistent idx=" + idx + " after lastIdx=" + lastIdx);
++                }
++                lastIdx = idx;
++
++                entry.iface = reader.nextString();
++                entry.tag = kernelToTag(reader.nextString());
++                entry.uid = reader.nextInt();
++                entry.set = reader.nextInt();
++                entry.rxBytes = reader.nextLong();
++                entry.rxPackets = reader.nextLong();
++                entry.txBytes = reader.nextLong();
++                entry.txPackets = reader.nextLong();
++                stats.insertEntry(entry);
++                reader.finishLine();
++            }
++        } catch (NullPointerException | NumberFormatException e) {
++            throw protocolExceptionWithCause("problem parsing legacy uid stats at idx " + idx, e);
++        } finally {
++            IoUtils.closeQuietly(reader);
++            StrictMode.setThreadPolicy(savedPolicy);
++        }
++        return stats;
++    }
++
+     @GuardedBy("mPersistentDataLock")
+     private NetworkStats adjustForTunAnd464Xlat(NetworkStats uidDetailStats,
+             NetworkStats previousStats, UnderlyingNetworkInfo[] vpnArray) {
+diff --git a/service-t/src/com/android/server/net/NetworkStatsService.java b/service-t/src/com/android/server/net/NetworkStatsService.java
+index 90cc390..3b42306 100644
+--- a/service-t/src/com/android/server/net/NetworkStatsService.java
++++ b/service-t/src/com/android/server/net/NetworkStatsService.java
+@@ -140,6 +140,7 @@ import android.os.PowerManager;
+ import android.os.RemoteException;
+ import android.os.ServiceSpecificException;
+ import android.os.SystemClock;
++import android.os.SystemProperties;
+ import android.os.Trace;
+ import android.os.UserHandle;
+ import android.provider.DeviceConfig;
+@@ -439,6 +440,7 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+     private IBpfMap<StatsMapKey, StatsMapValue> mStatsMapB = null;
+     private IBpfMap<UidStatsMapKey, StatsMapValue> mAppUidStatsMap = null;
+     private IBpfMap<S32, StatsMapValue> mIfaceStatsMap = null;
++    private final boolean mUseBpfStats;
+ 
+     /** Data layer operation counters for splicing into other structures. */
+     private NetworkStats mUidOperations = new NetworkStats(0L, 10);
+@@ -628,16 +630,19 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+         mContentObserver = mDeps.makeContentObserver(mHandler, mSettings,
+                 mNetworkStatsSubscriptionsMonitor);
+         mLocationPermissionChecker = mDeps.makeLocationPermissionChecker(mContext);
++        mUseBpfStats = SystemProperties.getBoolean("ro.kernel.ebpf.supported", true);
+         mInterfaceMapHelper = mDeps.makeBpfInterfaceMapHelper();
+-        try {
+-            mUidCounterSetMap = mDeps.getUidCounterSetMap();
+-            mCookieTagMap = mDeps.getCookieTagMap();
+-            mStatsMapA = mDeps.getStatsMapA();
+-            mStatsMapB = mDeps.getStatsMapB();
+-            mAppUidStatsMap = mDeps.getAppUidStatsMap();
+-            mIfaceStatsMap = mDeps.getIfaceStatsMap();
+-        } catch(Throwable t) {
+-            android.util.Log.e("PHH", "Failed creating bpf maps", t);
++        if (mUseBpfStats) {
++            try {
++                mUidCounterSetMap = mDeps.getUidCounterSetMap();
++                mCookieTagMap = mDeps.getCookieTagMap();
++                mStatsMapA = mDeps.getStatsMapA();
++                mStatsMapB = mDeps.getStatsMapB();
++                mAppUidStatsMap = mDeps.getAppUidStatsMap();
++                mIfaceStatsMap = mDeps.getIfaceStatsMap();
++            } catch (Throwable t) {
++                Log.e(TAG, "Failed creating BPF maps", t);
++            }
+         }
+         // To prevent any possible races, the flag is not allowed to change until rebooting.
+         mSupportEventLogger = mDeps.supportEventLogger(mContext);
+@@ -651,9 +656,13 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+         // Following code is for the experiment to verify the SkDestroyListener refactoring. Based
+         // on the experiment flag, BpfNetMaps starts C SkDestroyListener (existing code) or
+         // NetworkStatsService starts Java SkDestroyListener (new code).
+-        final BpfNetMaps bpfNetMaps = mDeps.makeBpfNetMaps(mContext);
+-        mSkDestroyListener = mDeps.makeSkDestroyListener(mCookieTagMap, mHandler);
+-        mHandler.post(mSkDestroyListener::start);
++        if (mUseBpfStats) {
++            final BpfNetMaps bpfNetMaps = mDeps.makeBpfNetMaps(mContext);
++            mSkDestroyListener = mDeps.makeSkDestroyListener(mCookieTagMap, mHandler);
++            mHandler.post(mSkDestroyListener::start);
++        } else {
++            mSkDestroyListener = null;
++        }
+     }
+ 
+     /**
+@@ -1842,7 +1851,9 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+ 
+     private void setKernelCounterSet(int uid, int set) {
+         if (mUidCounterSetMap == null) {
+-            Log.wtf(TAG, "Fail to set UidCounterSet: Null bpf map");
++            if (mUseBpfStats) {
++                Log.wtf(TAG, "Fail to set UidCounterSet: Null BPF map");
++            }
+             return;
+         }
+ 
+@@ -2931,7 +2942,11 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+             pw.println();
+             pw.println("SkDestroyListener logs:");
+             pw.increaseIndent();
+-            mSkDestroyListener.dump(pw);
++            if (mSkDestroyListener != null) {
++                mSkDestroyListener.dump(pw);
++            } else {
++                pw.println("Unavailable: legacy network statistics are active");
++            }
+             pw.decreaseIndent();
+         }
+     }

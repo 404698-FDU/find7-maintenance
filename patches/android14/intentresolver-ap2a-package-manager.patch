@@ -1,0 +1,41 @@
+diff --git a/java/src/com/android/intentresolver/IntentForwarderActivity.java b/java/src/com/android/intentresolver/IntentForwarderActivity.java
+--- a/java/src/com/android/intentresolver/IntentForwarderActivity.java
++++ b/java/src/com/android/intentresolver/IntentForwarderActivity.java
+@@ -143,9 +143,8 @@ public class IntentForwarderActivity extends Activity  {
+ 
+         newIntent.prepareToLeaveUser(callingUserId);
+         final CompletableFuture<ResolveInfo> targetResolveInfoFuture =
+-                mInjector.resolveActivityAsUser(newIntent, resolvedType,
+-                        MATCH_DEFAULT_ONLY,
+-                        targetUserId);
++                mInjector.resolveActivityAsUser(newIntent, MATCH_DEFAULT_ONLY,
++                        targetUserId);
+         targetResolveInfoFuture
+                 .thenApplyAsync(targetResolveInfo -> {
+                     if (isResolverActivityResolveInfo(targetResolveInfo)) {
+@@ -424,15 +423,6 @@ public class IntentForwarderActivity extends Activity  {
+             return IntentForwarderActivity.this.getPackageManager();
+         }
+ 
+-        @Override
+-        @Nullable
+-        public CompletableFuture<ResolveInfo> resolveActivityAsUser(Intent intent,
+-                String resolvedType, int flags, int userId) {
+-            return CompletableFuture.supplyAsync(
+-                    () -> getPackageManager().resolveActivityAsUser(intent,
+-                            resolvedType, flags, userId));
+-        }
+-
+         @Override
+         @Nullable
+         public CompletableFuture<ResolveInfo> resolveActivityAsUser(Intent intent, int flags,
+@@ -453,9 +443,6 @@ public class IntentForwarderActivity extends Activity  {
+ 
+         PackageManager getPackageManager();
+ 
+-        CompletableFuture<ResolveInfo> resolveActivityAsUser(Intent intent,
+-                String resolvedType, int flags, int userId);
+-
+         CompletableFuture<ResolveInfo> resolveActivityAsUser(Intent intent, int flags, int userId);
+ 
+         void showToast(String message, int duration);

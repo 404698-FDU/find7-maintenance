@@ -1,0 +1,12 @@
+diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+--- a/services/camera/libcameraservice/common/CameraProviderManager.cpp
++++ b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+@@ -1083,7 +1083,7 @@ CameraProviderManager::ProviderInfo::DeviceInfo* CameraProviderManager::findDevi
+         IPCTransport transport = provider->getIPCTransport();
+         // AIDL min version starts at major: 1 minor: 1
+         hidl_version minVersion =
+-                (transport == IPCTransport::HIDL) ? hidl_version{3, 2} : hidl_version{1, 1} ;
++                (transport == IPCTransport::HIDL) ? hidl_version{1, 0} : hidl_version{1, 1} ;
+         hidl_version maxVersion =
+                 (transport == IPCTransport::HIDL) ? hidl_version{3, 7} : hidl_version{1000, 0};
+ 

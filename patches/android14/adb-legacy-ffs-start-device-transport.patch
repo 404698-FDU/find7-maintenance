@@ -1,0 +1,25 @@
+diff --git a/transport.cpp b/transport.cpp
+--- a/transport.cpp
++++ b/transport.cpp
+@@ -752,16 +752,14 @@ static void fdevent_register_transport(atransport* t) {
+         t->connection()->SetTransport(t);
+ 
+-        if (t->type == kTransportUsb
+ #if ADB_HOST
+-            && usb_devices_start_detached()  // -d setting propagated from the
+-                                             // host device, hence n/a on-device.
+-#endif
+-        ) {
++        if (t->type == kTransportUsb && usb_devices_start_detached()) {
++            // The -d setting is propagated from the host, hence n/a on-device.
+             t->SetConnectionState(kCsDetached);
+         } else {
+             t->connection()->Start();
+-#if ADB_HOST
+             send_connect(t);
+-#endif
+         }
++#else
++        t->connection()->Start();
++#endif
+     }

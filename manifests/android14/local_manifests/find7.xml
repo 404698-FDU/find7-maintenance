@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="find7" fetch="https://github.com/404698-FDU/" />
+  <remote name="rik0612c" fetch="https://github.com/rik0612c/" />
+  <remote name="lineage" fetch="https://github.com/LineageOS/" />
+  <project path="device/oppo/find7" name="android_device_oppo_find7"
+           remote="find7" revision="42ce223c45c036d68e636ac67e45f58399ff1b81" />
+  <project path="device/oppo/msm8974-common" name="android_device_oppo_msm8974-common"
+           remote="find7" revision="b813823652b229cbdf6903e4ceb61e5f84b00ede" />
+  <project path="device/oppo/common" name="android_device_oppo_common"
+           remote="rik0612c" revision="89826846e2765478cd35508c6ae0d5d50a24424b" />
+  <extend-project path="hardware/sony/timekeep" name="LineageOS/android_hardware_sony_timekeep"
+                  revision="11c1535c71b97f0ab833e215a8121ed107235010" />
+  <project path="kernel/oppo/msm8974" name="android_kernel_oppo_msm8974"
+           remote="find7" revision="293357bb35d0547ca8a6d1a539d9000071940014" />
+  <project path="vendor/oppo" name="proprietary_vendor_oppo"
+           remote="find7" revision="8840b1ed1f4d35a2713eb172a1ddcf749f0b77a8" />
+</manifest>
